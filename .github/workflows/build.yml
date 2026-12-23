@@ -1,0 +1,124 @@
+name: Build PC & PS5 USB Binaries
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libmicrohttpd-dev libcurl4-openssl-dev
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pldmgr-pc-linux-x64
+          path: build/pldmgr-pc
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: brew install cmake ninja pkg-config libmicrohttpd curl
+      - name: Configure & Build
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix libmicrohttpd)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pldmgr-pc-macos
+          path: build/pldmgr-pc
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libmicrohttpd
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-python
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pldmgr-pc-windows-x64
+          path: build/pldmgr-pc.exe
+
+  build-ps5-usb-elf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build PS5 USB ELF (/mnt/usb0/pldmgr)
+        run: bash ps5/build_usb_elf.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pldmgr-usb-elf
+          path: dist/pldmgr-usb.elf
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-macos, build-windows, build-ps5-usb-elf]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p release_files
+          cp artifacts/pldmgr-pc-linux-x64/pldmgr-pc release_files/pldmgr-pc-linux-x64
+          cp artifacts/pldmgr-pc-macos/pldmgr-pc release_files/pldmgr-pc-macos
+          cp artifacts/pldmgr-pc-windows-x64/pldmgr-pc.exe release_files/pldmgr-pc-windows-x64.exe
+          cp artifacts/pldmgr-usb-elf/pldmgr-usb.elf release_files/pldmgr-usb.elf
+          gh release create "$TAG" release_files/* \
+            --title "Payload Manager PC & USB $TAG" \
+            --notes "Synced with upstream itsPLK/ps5-payload-manager $TAG."

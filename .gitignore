@@ -1,0 +1,7 @@
+build/
+dist/
+pldmgr_data/
+*.exe
+*.elf
+*.o
+.DS_Store
