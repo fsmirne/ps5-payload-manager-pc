@@ -32,6 +32,7 @@ jobs:
           path: build/pldmgr-pc
 
   build-macos:
+    if: false # Temporarily disabled while GitHub macOS runner queue is backed up
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -101,7 +102,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-linux, build-macos, build-windows, build-ps5-usb-elf]
+    needs: [build-linux, build-windows, build-ps5-usb-elf]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -114,10 +115,12 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           mkdir -p release_files
           cp artifacts/pldmgr-pc-linux-x64/pldmgr-pc release_files/pldmgr-pc-linux-x64
-          cp artifacts/pldmgr-pc-macos/pldmgr-pc release_files/pldmgr-pc-macos
+          if [ -f artifacts/pldmgr-pc-macos/pldmgr-pc ]; then
+            cp artifacts/pldmgr-pc-macos/pldmgr-pc release_files/pldmgr-pc-macos
+          fi
           cp artifacts/pldmgr-pc-windows-x64/pldmgr-pc.exe release_files/pldmgr-pc-windows-x64.exe
           cp artifacts/pldmgr-usb-elf/pldmgr-usb.elf release_files/pldmgr-usb.elf
-          (cd release_files && sha256sum pldmgr-pc-linux-x64 pldmgr-pc-macos pldmgr-pc-windows-x64.exe pldmgr-usb.elf > checksums.txt)
+          (cd release_files && sha256sum * > checksums.txt)
           gh release create "$TAG" release_files/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Payload Manager PC & USB $TAG" \
