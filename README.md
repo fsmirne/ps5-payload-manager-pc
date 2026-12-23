@@ -17,13 +17,13 @@ The original [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager
 If you keep your PS5 **completely offline**, you normally can't browse repositories, download payload updates, or cache repository icons from the console itself. This project solves that without forking or rewriting the app:
 
 1. **Manage on your PC (`pldmgr-pc`):** Run the exact same Payload Manager web dashboard on Windows, macOS, or Linux and point it at your external SSD (e.g., `E:\pldmgr` or `/Volumes/PS5SSD/pldmgr`). Download payloads, update them, cache icons, and configure your Autoload sequence, Favorites, Custom Repositories, and Settings directly onto the SSD.
-2. **Run directly off the SSD on your offline PS5 (`pldmgr-usb.elf`):** Unplug the SSD from your PC, plug it into your PS5, and launch the companion `pldmgr-usb.elf`. It reads all managed payloads, metadata, icons, `autoload.txt`, `favorites.txt`, and `pldmgr_config.txt` directly from `/mnt/usb0/pldmgr`—**no copying to internal `/data/pldmgr` required**.
+2. **Run directly off the SSD on your offline PS5 (`pldmgr-usb.elf`):** Unplug the SSD from your PC, plug it into your PS5, and launch the companion `pldmgr-usb.elf`. It automatically locates your `pldmgr/` folder across `/mnt/usb0`–`/mnt/usb7` and reads all managed payloads, metadata, icons, `autoload.txt`, `favorites.txt`, and `pldmgr_config.txt` directly from the SSD—**no copying to internal `/data/pldmgr` required**.
 
 ## Features
 - **100% Upstream Parity:** Built directly from an unmodified [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager) Git submodule—every UI improvement, translation, repository feature, and bug fix comes straight from upstream.
 - **Cross-Platform PC App:** Native builds for **Windows**, **macOS**, and **Linux** (with the PS5-only *Active Processes* tab hidden on PC).
-- **Zero-Copy Offline PS5 Workflow:** Companion `pldmgr-usb.elf` redirects `BASE_DATA_DIR` from `/data/pldmgr` to `/mnt/usb0/pldmgr`.
-- **Automatic Version Sync:** GitHub Actions checks daily for new [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager/releases) releases, updates the submodule, and publishes matching `vX.Y.Z` releases for all 4 binaries.
+- **Zero-Copy Offline PS5 Workflow:** Companion `pldmgr-usb.elf` automatically detects your `pldmgr/` SSD across `/mnt/usb0`–`/mnt/usb7` instead of using internal `/data/pldmgr`.
+- **Automatic Version Sync & In-App Updates:** GitHub Actions checks daily for new [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager/releases) releases, updates the submodule, and publishes matching `vX.Y.Z` releases for all 4 binaries (with `checksums.txt`). Clicking **Update** on Payload Manager in `pldmgr-pc` automatically updates both `pldmgr-pc` and `pldmgr-usb.elf` on your SSD.
 
 ## Quick Start
 
@@ -52,17 +52,15 @@ Download `pldmgr-usb.elf` from the [Releases](../../releases) page and use it wi
 [Y2JB](https://github.com/itsPLK/ps5-y2jb-autoloader) | [BD-JB](https://github.com/itsPLK/ps5-bdjb-autoloader) | [Lua](https://github.com/itsPLK/ps5-lua-autoloader)
 
 1. Place `pldmgr-usb.elf` into your autoloader's `autoload` directory and list `pldmgr-usb.elf` in your `autoload.txt` (or send it manually to port `9021`).
-2. Plug your external SSD into the PS5 as the first USB storage device (`/mnt/usb0`).
-3. Launch Payload Manager—everything loads directly from `/mnt/usb0/pldmgr`.
-
-> **Note:** On the PS5, the first mounted USB storage drive is assigned `/mnt/usb0`. Keep your payload SSD as the only (or first-connected) USB drive so `/mnt/usb0/pldmgr` always resolves to it.
+2. Plug your external SSD into any USB port on your PS5.
+3. Launch Payload Manager—it automatically scans `/mnt/usb0`–`/mnt/usb7` to find your `pldmgr/` folder and loads everything directly from the SSD.
 
 ## How Upstream Updates Stay Conflict-Free
 `upstream/` is an **unmodified Git submodule** pointing to [itsPLK/ps5-payload-manager](https://github.com/itsPLK/ps5-payload-manager):
 - **Zero edits** are ever made inside `upstream/`.
 - `host/include/pldmgr.h` shadows `upstream/include/pldmgr.h` via `#include_next` to override only the storage path macros (`PLDMGR_DATA_DIR_STR`), automatically inheriting `MENU_VERSION` and all routes/constants.
 - `host/main_pc.c` and `host/ps5_stubs.c` replace only the PS5-only `.c` files at link time for the PC build.
-- `ps5/build_usb_elf.sh` compiles 100% of upstream's C sources untouched using upstream's `Dockerfile.sdk`, with `PLDMGR_DATA_DIR_STR="/mnt/usb0/pldmgr"`.
+- `ps5/build_usb_elf.sh` compiles upstream's C sources using upstream's `Dockerfile.sdk` together with `ps5/usb_storage.c` for automatic `/mnt/usb0`–`/mnt/usb7` detection.
 
 To sync manually to the latest upstream release:
 ```bash

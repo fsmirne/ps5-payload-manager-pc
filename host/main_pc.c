@@ -12,6 +12,8 @@
 #include <windows.h>
 #include <direct.h>
 #include <shellapi.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 
 #include <errno.h>
@@ -38,6 +40,51 @@ extern volatile int http_keep_running;
 
 /* Version signature kept for parity with upstream */
 volatile const char pldmgr_version_sig[] = "PLDMGR_VER:" MENU_VERSION;
+
+/* Absolute path to the running PC executable (captured before chdir) */
+static char g_pc_exe_path[4096] = "";
+
+const char *pldmgr_pc_exe_path(void) {
+    return g_pc_exe_path;
+}
+
+static void capture_exe_path_and_cleanup_old(const char *argv0) {
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, g_pc_exe_path, (DWORD)sizeof(g_pc_exe_path));
+    if (n == 0 || n >= sizeof(g_pc_exe_path)) {
+        g_pc_exe_path[0] = '\0';
+        return;
+    }
+    /* Remove leftover <exe>.old from a previous in-place self-update */
+    char old_path[4104];
+    int len = snprintf(old_path, sizeof(old_path), "%s.old", g_pc_exe_path);
+    if (len > 0 && (size_t)len < sizeof(old_path)) {
+        DeleteFileA(old_path);
+    }
+#elif defined(__APPLE__)
+    char raw[4096];
+    uint32_t size = (uint32_t)sizeof(raw);
+    if (_NSGetExecutablePath(raw, &size) == 0) {
+        if (!realpath(raw, g_pc_exe_path)) {
+            snprintf(g_pc_exe_path, sizeof(g_pc_exe_path), "%s", raw);
+        }
+    } else if (argv0 && argv0[0]) {
+        if (!realpath(argv0, g_pc_exe_path)) {
+            snprintf(g_pc_exe_path, sizeof(g_pc_exe_path), "%s", argv0);
+        }
+    }
+#else
+    ssize_t n = readlink("/proc/self/exe", g_pc_exe_path, sizeof(g_pc_exe_path) - 1);
+    if (n > 0) {
+        g_pc_exe_path[n] = '\0';
+    } else if (argv0 && argv0[0]) {
+        if (!realpath(argv0, g_pc_exe_path)) {
+            snprintf(g_pc_exe_path, sizeof(g_pc_exe_path), "%s", argv0);
+        }
+    }
+#endif
+    (void)argv0;
+}
 
 static void handle_exit_signal(int sig) {
     (void)sig;
@@ -108,6 +155,8 @@ int main(int argc, char *argv[]) {
     /* Match POSIX binary I/O so ELF/BIN payloads and config files never get CRLF-mangled */
     _set_fmode(_O_BINARY);
 #endif
+    capture_exe_path_and_cleanup_old(argc > 0 ? argv[0] : NULL);
+
     const char *data_dir = getenv("PLDMGR_DATA_DIR");
     if (!data_dir || !data_dir[0]) data_dir = "pldmgr";
 

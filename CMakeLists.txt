@@ -100,6 +100,16 @@ set(UPSTREAM_PORTABLE_SRCS
 set(HOST_SRCS
     "${CMAKE_CURRENT_SOURCE_DIR}/host/main_pc.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/ps5_stubs.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/self_update_pc.c"
+)
+
+# Allow host/include/sources.h and host/include/slot.h to intercept self-update
+# calls cleanly on PC builds without touching upstream/.
+set_source_files_properties("${UPSTREAM_DIR}/src/sources.c"
+    PROPERTIES COMPILE_DEFINITIONS "PLDMGR_COMPILING_UPSTREAM_SOURCES=1"
+)
+set_source_files_properties("${UPSTREAM_DIR}/src/slot.c"
+    PROPERTIES COMPILE_DEFINITIONS "PLDMGR_COMPILING_UPSTREAM_SLOT=1"
 )
 
 add_executable(pldmgr-pc ${UPSTREAM_PORTABLE_SRCS} ${HOST_SRCS})
@@ -113,6 +123,7 @@ target_include_directories(pldmgr-pc PRIVATE
 
 # Redirect all /data/pldmgr paths to "." (main_pc.c chdir()s into --data-dir on startup)
 target_compile_definitions(pldmgr-pc PRIVATE
+    PLDMGR_PC_BUILD=1
     PLDMGR_DATA_DIR_STR="."
     PLDMGR_USB_ROOT_FORMAT="./usb%d"
     _DEFAULT_SOURCE

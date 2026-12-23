@@ -127,10 +127,39 @@ static inline int pldmgr_win_openat(int dirfd, const char *pathname, int flags, 
 }
 #define openat pldmgr_win_openat
 
-static inline ssize_t pldmgr_win_pread(int fd, void *buf, size_t count, long offset) {
-    (void)fd; (void)buf; (void)count; (void)offset;
-    errno = ENOSYS;
-    return -1;
+/* POSIX pread implementation for Windows (preserves file pointer offset) */
+static inline ssize_t pldmgr_win_pread(int fd, void *buf, size_t count, long long offset) {
+    if (fd < 0 || !buf || offset < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        errno = EBADF;
+        return -1;
+    }
+    LARGE_INTEGER zero = {0}, orig = {0};
+    if (!SetFilePointerEx(h, zero, &orig, FILE_CURRENT)) {
+        errno = EBADF;
+        return -1;
+    }
+    LARGE_INTEGER target;
+    target.QuadPart = offset;
+    if (!SetFilePointerEx(h, target, NULL, FILE_BEGIN)) {
+        errno = EINVAL;
+        return -1;
+    }
+    DWORD to_read = (count > (size_t)0x7FFFFFFF) ? (DWORD)0x7FFFFFFF : (DWORD)count;
+    DWORD got = 0;
+    BOOL ok = ReadFile(h, buf, to_read, &got, NULL);
+    SetFilePointerEx(h, orig, NULL, FILE_BEGIN);
+    if (!ok) {
+        DWORD err = GetLastError();
+        if (err == ERROR_HANDLE_EOF) return 0;
+        errno = EIO;
+        return -1;
+    }
+    return (ssize_t)got;
 }
 #define pread pldmgr_win_pread
 
