@@ -96,7 +96,7 @@ static void print_usage(const char *prog) {
             "Options:\n"
             "  -d, --data-dir <path>   Target pldmgr data directory (e.g. E:\\pldmgr or /Volumes/PS5SSD/pldmgr)\n"
             "                          Can also be set via PLDMGR_DATA_DIR env var.\n"
-            "                          Default: ./pldmgr_data\n"
+            "                          Default: ./pldmgr\n"
             "  -p, --port <port>       HTTP port to listen on (default: %d)\n"
             "      --no-browser        Do not automatically open the web UI in a browser\n"
             "  -h, --help              Show this help message\n",
@@ -109,7 +109,7 @@ int main(int argc, char *argv[]) {
     _set_fmode(_O_BINARY);
 #endif
     const char *data_dir = getenv("PLDMGR_DATA_DIR");
-    if (!data_dir || !data_dir[0]) data_dir = "pldmgr_data";
+    if (!data_dir || !data_dir[0]) data_dir = "pldmgr";
 
     unsigned short port = MENU_PORT;
     int open_browser = 1;

@@ -28,7 +28,7 @@ If you keep your PS5 **completely offline**, you normally can't browse repositor
 ## Quick Start
 
 ### 1. Manage Payloads on Your PC (Targeting Your SSD)
-Download the latest `pldmgr-pc` binary for your OS from the [Releases](../../releases) page (or build from source below) and point `--data-dir` at the `pldmgr` folder on your external SSD:
+Download the latest `pldmgr-pc` binary for your OS from the [Releases](../../releases) page (or build from source below). You can either place it at the root of your external SSD and run it directly (it defaults to `./pldmgr`), or pass `--data-dir` to point at the `pldmgr` folder on your SSD:
 
 ```powershell
 # Windows (replace E: with your SSD drive letter)
