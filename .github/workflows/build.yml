@@ -119,5 +119,6 @@ jobs:
           cp artifacts/pldmgr-usb-elf/pldmgr-usb.elf release_files/pldmgr-usb.elf
           (cd release_files && sha256sum pldmgr-pc-linux-x64 pldmgr-pc-macos pldmgr-pc-windows-x64.exe pldmgr-usb.elf > checksums.txt)
           gh release create "$TAG" release_files/* \
+            --repo "${GITHUB_REPOSITORY}" \
             --title "Payload Manager PC & USB $TAG" \
             --notes "Synced with upstream itsPLK/ps5-payload-manager $TAG."
