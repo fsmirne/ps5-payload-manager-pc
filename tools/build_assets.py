@@ -87,6 +87,15 @@ def main():
         pos = index_text.rfind("</head>")
         if pos != -1:
             index_text = index_text[:pos] + pc_style + index_text[pos:]
+    elif args.variant == "USB":
+        # PS5 USB Offline SSD UI tweaks (zero edits to upstream/; PC build stays untouched):
+        # 1. Show a Cached Library (Offline SSD Mode) banner in Get Payloads and hide Refresh.
+        # 2. Replace Install/Update buttons in Payload Detail with an offline "Install/Update via PC" notice.
+        overlay_path = Path(__file__).resolve().parent.parent / "ps5" / "usb_offline_overlay.html"
+        usb_overlay = overlay_path.read_text(encoding="utf-8")
+        pos = index_text.rfind("</head>")
+        if pos != -1:
+            index_text = index_text[:pos] + usb_overlay + "\n" + index_text[pos:]
     staged_index.write_text(index_text, encoding="utf-8")
 
     staged_manifest = out_dir / "cache.appcache"
