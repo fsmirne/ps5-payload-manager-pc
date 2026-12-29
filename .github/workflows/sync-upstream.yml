@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # needed to dispatch build.yml (tag pushes made with GITHUB_TOKEN don't trigger workflows)
 
 jobs:
   sync:
@@ -46,3 +47,27 @@ jobs:
             git tag "$TAG"
             git push origin "$TAG"
           fi
+
+      # Pushes made with GITHUB_TOKEN never trigger other workflows, so the
+      # tag push above won't start build.yml on its own. Dispatch it explicitly.
+      # Runs on every sync check, so a missed or failed release is retried daily.
+      - name: Trigger release build if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.check.outputs.latest_tag }}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG not present in this repo; nothing to release."
+            exit 0
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          if gh run list --workflow build.yml --branch "$TAG" --json status \
+               --jq '[.[] | select(.status != "completed")] | length' | grep -qv '^0$'; then
+            echo "A build for $TAG is already running."
+            exit 0
+          fi
+          echo "Dispatching build.yml for $TAG"
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
