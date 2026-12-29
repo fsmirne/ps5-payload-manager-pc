@@ -23,7 +23,7 @@ If you keep your PS5 **completely offline**, you normally can't browse repositor
 - **100% Upstream Parity:** Built directly from an unmodified [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager) Git submodule—every UI improvement, translation, repository feature, and bug fix comes straight from upstream.
 - **Cross-Platform PC App:** Native builds for **Windows**, **macOS**, and **Linux** (with the PS5-only *Active Processes* tab hidden on PC).
 - **Zero-Copy Offline PS5 Workflow:** Companion `pldmgr-usb.elf` automatically detects your `pldmgr/` SSD across `/mnt/usb0`–`/mnt/usb7` instead of using internal `/data/pldmgr`.
-- **Automatic Version Sync & In-App Updates:** GitHub Actions checks daily for new [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager/releases) releases, updates the submodule, and publishes matching `vX.Y.Z` releases for all 4 binaries (with `checksums.txt`). Clicking **Update** on Payload Manager in `pldmgr-pc` automatically updates both `pldmgr-pc` and `pldmgr-usb.elf` on your SSD.
+- **Automatic Version Sync & In-App Updates:** GitHub Actions checks daily for new [`itsPLK/ps5-payload-manager`](https://github.com/itsPLK/ps5-payload-manager/releases) releases, updates the submodule, and publishes matching `vX.Y.Z` releases for all 4 binaries (with `checksums.txt`). Clicking **Update** on Payload Manager in `pldmgr-pc` automatically updates both `pldmgr-pc` and `pldmgr-usb.elf` on your SSD—including any existing copy in the SSD's `ps5_autoloader/` (or `ps5_autoloader_<TITLE_ID>/`) folder, so your autoloader launches the new version directly.
 
 ## Quick Start
 

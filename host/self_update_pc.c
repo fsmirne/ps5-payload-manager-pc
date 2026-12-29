@@ -6,6 +6,8 @@
  *   1. `pldmgr-usb.elf` -> `<data_dir>/payloads/pldmgr/pldmgr_v<ver>.elf`
  *      (so the companion PS5 USB ELF automatically hands off to the new USB ELF
  *       targeting /mnt/usb0/pldmgr instead of stock /data/pldmgr), and
+ *      and replaces any existing `<ssd root>/ps5_autoloader[_<TITLE_ID>]/pldmgr-usb.elf`
+ *      so the autoloader launches the new version directly,
  *   2. `pldmgr-pc` -> replaces the running PC executable in place
  *      (on Windows via `<exe>.old` rename-while-running, cleaned up on next
  *       startup by main_pc.c; on macOS/Linux via atomic rename + chmod +x).
@@ -234,6 +236,96 @@ static int commit_usb_self_update(const char *usb_part_path, const char *ver) {
     return 0;
 }
 
+/* Copy src to a temp file inside dest_dir, then atomically rename it over dest_path */
+static int replace_file_atomically(const char *src, const char *dest_dir, const char *dest_path) {
+    char tmp[1024];
+    if (create_temp_file_in_dir(dest_dir, ".pldmgr-usb-update-", tmp, sizeof(tmp)) != 0) return -1;
+
+    int in = open(src, O_RDONLY);
+    int out = open(tmp, O_WRONLY | O_TRUNC);
+    int rc = (in >= 0 && out >= 0) ? 0 : -1;
+    char buf[64 * 1024];
+    while (rc == 0) {
+        ssize_t n = read(in, buf, sizeof(buf));
+        if (n == 0) break;
+        if (n < 0) { rc = -1; break; }
+        for (ssize_t off = 0; off < n;) {
+            ssize_t w = write(out, buf + off, (size_t)(n - off));
+            if (w <= 0) { rc = -1; break; }
+            off += w;
+        }
+    }
+    if (out >= 0 && fsync(out) != 0) rc = -1;
+    if (in >= 0) close(in);
+    if (out >= 0 && close(out) != 0) rc = -1;
+
+    if (rc == 0 && rename(tmp, dest_path) != 0) rc = -1;
+    if (rc != 0) remove(tmp);
+    return rc;
+}
+
+static int is_autoloader_dir_name(const char *name) {
+    static const char prefix[] = "ps5_autoloader";
+    size_t plen = sizeof(prefix) - 1;
+    if (!name || strncasecmp(name, prefix, plen) != 0) return 0;
+    /* "ps5_autoloader" or per-title "ps5_autoloader_<TITLE_ID>" */
+    return name[plen] == '\0' || name[plen] == '_';
+}
+
+/*
+ * Replace existing pldmgr-usb.elf copies in the SSD's autoloader folders
+ * (<ssd root>/ps5_autoloader[_<TITLE_ID>]/pldmgr-usb.elf) so the autoloader launches the
+ * new version directly instead of handing off from the old one.
+ *
+ * The working directory is the pldmgr data dir (main_pc.c chdir), so the SSD
+ * root is "..". Only files that already exist are replaced; nothing is created.
+ * Copies on internal /data/ps5_autoloader are unreachable from the PC and keep
+ * relying on the staged-ELF handoff. Returns the number of files replaced.
+ */
+static int replace_autoloader_usb_elves(const char *new_elf_path, const char *ver) {
+    const char *ssd_root = "..";
+    DIR *root = opendir(ssd_root);
+    if (!root) return 0;
+
+    int replaced = 0;
+    struct dirent *ent;
+    while ((ent = readdir(root)) != NULL) {
+        if (!is_autoloader_dir_name(ent->d_name)) continue;
+
+        char dir_path[1024];
+        int n = snprintf(dir_path, sizeof(dir_path), "%s/%s", ssd_root, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof(dir_path)) continue;
+
+        struct stat st;
+        if (stat(dir_path, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+
+        DIR *d = opendir(dir_path);
+        if (!d) continue;
+        struct dirent *file;
+        while ((file = readdir(d)) != NULL) {
+            if (strcasecmp(file->d_name, USB_RELEASE_ASSET_NAME) != 0) continue;
+
+            char elf_path[1280];
+            int m = snprintf(elf_path, sizeof(elf_path), "%s/%s", dir_path, file->d_name);
+            if (m <= 0 || (size_t)m >= sizeof(elf_path)) continue;
+            if (stat(elf_path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+
+            if (replace_file_atomically(new_elf_path, dir_path, elf_path) == 0) {
+                pldmgr_log("[PLDMGR-PC] Replaced %s/%s with v%s\n", ent->d_name, file->d_name, ver);
+                replaced++;
+            } else {
+                int err = errno;
+                pldmgr_log("[PLDMGR-PC] Warning: could not replace %s/%s (%s); "
+                           "the PS5 will hand off to the staged v%s instead.\n",
+                           ent->d_name, file->d_name, strerror(err), ver);
+            }
+        }
+        closedir(d);
+    }
+    closedir(root);
+    return replaced;
+}
+
 /* Replace the running PC executable in place */
 static int commit_pc_self_update(const char *pc_part_path, const char *exe_path) {
     if (!pc_part_path || !exe_path || !*exe_path) return -1;
@@ -460,6 +552,16 @@ static int run_pc_self_update(const char *mode, const char *replace_slot,
         pldmgr_log("[PLDMGR-PC] Warning: PC binary updated to v%s, but staging pldmgr-usb.elf failed.\n", ver);
         json_append(&jb, "{\"ok\":false,\"message\":\"PC binary updated, but failed to stage pldmgr-usb.elf on SSD\"}");
         return -1;
+    }
+
+    /* 6. Also replace pldmgr-usb.elf in the SSD's autoloader folder(s), if present.
+     *    Best effort: the staged ELF above still covers any copy we can't reach. */
+    char staged_usb[1024];
+    snprintf(staged_usb, sizeof(staged_usb), "%s/pldmgr/pldmgr_v%s.elf", PAYLOADS_STORAGE_DIR, ver);
+    int replaced = replace_autoloader_usb_elves(staged_usb, ver);
+    if (replaced == 0) {
+        pldmgr_log("[PLDMGR-PC] No pldmgr-usb.elf found in a ps5_autoloader folder on the SSD; "
+                   "the PS5 will hand off to the staged v%s.\n", ver);
     }
 
     pldmgr_log("[PLDMGR-PC] Updated both pldmgr-pc and pldmgr-usb.elf to v%s. Restart to apply.\n", ver);
