@@ -74,12 +74,14 @@ def main():
     if args.variant == "PC":
         # PC-only UI tweaks (zero edits to upstream/; PS5 USB ELF stays untouched):
         # 1. Hide PS5-only Active Processes nav tab (desktop + mobile, language-independent).
-        # 2. Disable launching payloads on Dashboard cards in normal mode while keeping
+        # 2. Hide PS5-only USB Storage section in Get Payloads (filters /mnt/usb; redundant on PC).
+        # 3. Disable launching payloads on Dashboard cards in normal mode while keeping
         #    Favorite Edit mode (lucide-star) and Manage/Delete mode (lucide-trash-2) clickable.
         # Use rfind() because the singlefile JS bundle contains literal "</head>" strings inside JS.
         pc_style = (
             "<style>"
             "nav > div:has(svg.lucide-cpu) { display: none !important; } "
+            "#usb-storage { display: none !important; } "
             ".glass-card.rounded-ps-xl:not(:has(svg.lucide-star)):not(:has(svg.lucide-trash-2)) > button.w-full.flex-1.pl-4.pr-3 { pointer-events: none; cursor: default; } "
             ".glass-card.rounded-ps-xl:not(:has(svg.lucide-star)):not(:has(svg.lucide-trash-2)):has(> button.w-full.flex-1.pl-4.pr-3):hover { border-color: rgba(255, 255, 255, 0.05) !important; background-color: transparent !important; }"
             "</style>\n"
